@@ -6,5 +6,6 @@ public static class DbTypes
     public const string PostgreSQL = "PostgreSQL";
     public const string SqlServer = "SqlServer";
     public const string MySql = "MySql";
+    public const string MongoDB = "MongoDB";
     public const string Oracle = "Oracle";
 }

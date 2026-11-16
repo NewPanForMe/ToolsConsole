@@ -71,6 +71,7 @@ public sealed class DbConnService : IDbConnService
         }
 
         var encrypted = EncryptOrEmpty(request.Password);
+        ConnectionStringBuilder.Build(request.DbType, host, request.Port, request.Database, request.Username, request.Password ?? "", request.Options, request.MongoMode);
         var entity = DbConn.Create(
             connName,
             request.DbType,
@@ -83,6 +84,7 @@ public sealed class DbConnService : IDbConnService
             NormalizeOptional(request.Remark),
             request.Status);
 
+        entity.MongoMode = request.MongoMode;
         await _dbConns.AddAsync(entity, cancellationToken);
         return ToDto(entity);
     }
@@ -115,6 +117,11 @@ public sealed class DbConnService : IDbConnService
             newEncrypted = EncryptOrEmpty(request.Password);
         }
 
+        ConnectionStringBuilder.Build(request.DbType, host, request.Port, request.Database, request.Username,
+            request.Password is null || request.Password == DbConnDtos.PasswordUnchanged
+                ? (string.IsNullOrEmpty(entity.PasswordEncrypted) ? "" : _cryptor.Decrypt(entity.PasswordEncrypted))
+                : request.Password, request.Options, request.MongoMode);
+        entity.MongoMode = request.MongoMode;
         entity.Update(
             connName,
             request.DbType,
@@ -177,7 +184,7 @@ public sealed class DbConnService : IDbConnService
             entity.Database,
             entity.Username,
             password,
-            entity.Options);
+            entity.Options, entity.MongoMode);
 
         return new DbConnDtos.ResolvedConnectionString
         {
@@ -227,6 +234,7 @@ public sealed class DbConnService : IDbConnService
         => new()
         {
             Id = entity.Id,
+            MongoMode = entity.MongoMode,
             ConnName = entity.ConnName,
             DbType = entity.DbType,
             Host = entity.Host,

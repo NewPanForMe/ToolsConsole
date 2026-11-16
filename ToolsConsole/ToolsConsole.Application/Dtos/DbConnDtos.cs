@@ -10,6 +10,7 @@ public static class DbConnDtos
     /// <summary>连接配置展示/编辑回显 DTO（不包含任何密码明文/密文）。</summary>
     public sealed class DbConnDto
     {
+        public string MongoMode { get; set; } = "Standard";
         public long Id { get; set; }
 
         public string ConnName { get; set; } = string.Empty;
@@ -38,6 +39,7 @@ public static class DbConnDtos
     /// <summary>新增连接配置。</summary>
     public sealed class DbConnCreateRequest
     {
+        public string MongoMode { get; set; } = "Standard";
         public string ConnName { get; set; } = string.Empty;
 
         public string DbType { get; set; } = "PostgreSQL";
@@ -63,6 +65,7 @@ public static class DbConnDtos
     /// <summary>编辑连接配置。Password 语义：null 或 ****** = 不修改；空串 = 清除密码；其它 = 重新加密。</summary>
     public sealed class DbConnUpdateRequest
     {
+        public string MongoMode { get; set; } = "Standard";
         public string ConnName { get; set; } = string.Empty;
 
         public string DbType { get; set; } = "PostgreSQL";

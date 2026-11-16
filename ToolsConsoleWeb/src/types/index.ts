@@ -31,6 +31,7 @@ export interface PagedResult<T> {
 
 /** DbConn 列表/详情项（不含任何密码信息） */
 export interface DbConnItem {
+  mongoMode: string;
   id: number;
   connName: string;
   dbType: string;
@@ -48,6 +49,7 @@ export interface DbConnItem {
 /** 新增/编辑表单载荷。
  * 编辑时 password 语义：''（未填）→ 不修改；'******' → 不修改；其它 → 重新加密。 */
 export interface DbConnSavePayload {
+  mongoMode: string;
   connName: string;
   dbType: string;
   host: string;
@@ -159,6 +161,7 @@ export interface SiteSystemLinkItem {
 /** 可用的目标数据库类型 */
 export const DB_TYPES: Array<{ label: string; value: string }> = [
   { label: 'PostgreSQL', value: 'PostgreSQL' },
-  { label: 'SqlServer（预留）', value: 'SqlServer' },
-  { label: 'MySql（预留）', value: 'MySql' },
+  { label: 'MSSQL (SQL Server)', value: 'SqlServer' },
+  { label: 'MySQL', value: 'MySql' },
+  { label: 'MongoDB', value: 'MongoDB' },
 ];

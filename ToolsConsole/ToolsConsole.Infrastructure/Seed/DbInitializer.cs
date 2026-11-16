@@ -26,6 +26,7 @@ public static class DbInitializer
         {
             await db.Database.EnsureCreatedAsync(cancellationToken);
             await EnsureSystemConfigsTableAsync(db, cancellationToken);
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE db_conns ADD COLUMN IF NOT EXISTS mongo_mode VARCHAR(20) NOT NULL DEFAULT 'Standard';", cancellationToken);
         }
         catch (Exception ex)
         {

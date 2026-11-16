@@ -36,6 +36,9 @@
         hover
         size="medium"
       >
+        <template #updatedAt="{ row }">
+          {{ formatBeijingTime(row.updatedAt) }}
+        </template>
         <template #status="{ row }">
           <t-switch
             :value="row.status"
@@ -84,19 +87,25 @@
           <t-input v-model="form.connName" placeholder="连接名称，全局唯一（取串时使用）" />
         </t-form-item>
         <t-form-item label="数据库类型" name="dbType">
-          <t-select v-model="form.dbType" :options="dbTypeOptions" />
+          <t-select v-model="form.dbType" :options="dbTypeOptions" @change="changeDbType" />
+        </t-form-item>
+        <t-form-item v-if="form.dbType === 'MongoDB'" label="连接模式">
+          <t-radio-group v-model="form.mongoMode">
+            <t-radio value="Standard">普通连接</t-radio>
+            <t-radio value="SRV">SRV</t-radio>
+          </t-radio-group>
         </t-form-item>
         <t-form-item label="Host" name="host" required-mark>
-          <t-input v-model="form.host" placeholder="主机地址，如 47.102.153.9" />
+          <t-input v-model="form.host" :placeholder="form.mongoMode === 'SRV' && form.dbType === 'MongoDB' ? '集群域名，如 cluster.example.com（不含协议和端口）' : '主机地址，如 localhost（不含协议和端口）'" />
         </t-form-item>
-        <t-form-item label="Port" name="port">
+        <t-form-item v-if="!(form.dbType === 'MongoDB' && form.mongoMode === 'SRV')" label="Port" name="port">
           <t-input-number v-model="form.port" :min="1" :max="65535" theme="column" />
         </t-form-item>
-        <t-form-item label="Database" name="database" required-mark>
-          <t-input v-model="form.database" placeholder="数据库名" />
+        <t-form-item label="Database" name="database" :required-mark="form.dbType !== 'MongoDB'">
+          <t-input v-model="form.database" :placeholder="form.dbType === 'MongoDB' ? '默认数据库（可选）' : '数据库名'" />
         </t-form-item>
-        <t-form-item label="Username" name="username" required-mark>
-          <t-input v-model="form.username" placeholder="登录用户名" />
+        <t-form-item label="Username" name="username" :required-mark="form.dbType !== 'MongoDB'">
+          <t-input v-model="form.username" :placeholder="form.dbType === 'MongoDB' ? '认证用户名（无认证可留空）' : '登录用户名'" />
         </t-form-item>
         <t-form-item label="密码" name="password">
           <t-input
@@ -110,7 +119,7 @@
           <t-textarea
             v-model="form.options"
             :autosize="{ minRows: 1, maxRows: 3 }"
-            placeholder="可选，如 SSL Mode=Disable"
+            :placeholder="optionsPlaceholder"
           />
         </t-form-item>
         <t-form-item label="备注" name="remark">
@@ -190,14 +199,15 @@ import {
 } from '@/api/dbconn';
 import type { ConnectionStringDelivery, DbConnItem, DbConnSavePayload } from '@/types';
 import { DB_TYPES } from '@/types';
+import { formatBeijingTime } from '@/utils/date-time';
 
-const dbTypeOptions = computed(() =>
-  DB_TYPES.map((item) => ({
-    label: item.value === 'PostgreSQL' ? item.label : `${item.label}（暂不支持组装）`,
-    value: item.value,
-    disabled: item.value !== 'PostgreSQL',
-  })),
-);
+const dbTypeOptions = DB_TYPES;
+const optionsPlaceholder = computed(() => ({
+  PostgreSQL: 'SSL Mode=Require;Timeout=15',
+  SqlServer: 'Encrypt=True;TrustServerCertificate=False',
+  MySql: 'SslMode=Required;Connection Timeout=15',
+  MongoDB: 'authSource=admin&retryWrites=true（使用 & 分隔）',
+} as Record<string, string>)[form.dbType] || 'key=value;key=value');
 
 const columns = [
   { colKey: 'connName', title: 'ConnName', width: 160, ellipsis: true },
@@ -208,7 +218,7 @@ const columns = [
   { colKey: 'username', title: 'Username', width: 120, ellipsis: true },
   { colKey: 'options', title: '附加参数', width: 150, ellipsis: true },
   { colKey: 'status', title: '状态', width: 80 },
-  { colKey: 'updatedAt', title: '更新时间', width: 180 },
+  { colKey: 'updatedAt', title: '更新时间 (UTC+8)', width: 180 },
   { colKey: 'operation', title: '操作', width: 220, fixed: 'right' },
 ];
 
@@ -255,6 +265,7 @@ const editingId = ref<number | null>(null);
 const emptyForm = () => ({
   connName: '',
   dbType: 'PostgreSQL',
+  mongoMode: 'Standard',
   host: '',
   port: 5432,
   database: '',
@@ -265,10 +276,17 @@ const emptyForm = () => ({
   status: 1,
 });
 const form = reactive(emptyForm());
+let previousType = 'PostgreSQL';
+const changeDbType = () => {
+  const ports: Record<string, number> = { PostgreSQL: 5432, SqlServer: 1433, MySql: 3306, MongoDB: 27017 };
+  if (form.port === ports[previousType]) form.port = ports[form.dbType] || 5432;
+  previousType = form.dbType;
+};
 
 const openCreate = () => {
   editingId.value = null;
   Object.assign(form, emptyForm());
+  previousType = 'PostgreSQL';
   dialogVisible.value = true;
 };
 
@@ -277,6 +295,7 @@ const openEdit = (row: DbConnItem) => {
   Object.assign(form, {
     connName: row.connName,
     dbType: row.dbType,
+    mongoMode: row.mongoMode || 'Standard',
     host: row.host,
     port: row.port,
     database: row.database,
@@ -287,6 +306,7 @@ const openEdit = (row: DbConnItem) => {
     status: row.status,
   });
   dialogVisible.value = true;
+  previousType = row.dbType;
 };
 
 const closeDialog = () => {
@@ -304,11 +324,11 @@ const submitForm = async () => {
     MessagePlugin.warning('Host 不能为空');
     return;
   }
-  if (!form.database.trim()) {
+  if (form.dbType !== 'MongoDB' && !form.database.trim()) {
     MessagePlugin.warning('Database 不能为空');
     return;
   }
-  if (!form.username.trim()) {
+  if (form.dbType !== 'MongoDB' && !form.username.trim()) {
     MessagePlugin.warning('Username 不能为空');
     return;
   }
@@ -318,6 +338,7 @@ const submitForm = async () => {
     const payload: DbConnSavePayload = {
       connName: form.connName.trim(),
       dbType: form.dbType,
+      mongoMode: form.dbType === 'MongoDB' ? form.mongoMode : 'Standard',
       host: form.host.trim(),
       port: form.port,
       database: form.database.trim(),
@@ -356,6 +377,7 @@ const toggleStatus = async (row: DbConnItem, target: number) => {
     await updateApi(row.id, {
       connName: row.connName,
       dbType: row.dbType,
+      mongoMode: row.mongoMode || 'Standard',
       host: row.host,
       port: row.port,
       database: row.database,

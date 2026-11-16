@@ -25,6 +25,8 @@ public sealed class DbConn : EntityBase
 
     public string Host { get; private set; } = string.Empty;
 
+    public string MongoMode { get; set; } = "Standard";
+
     public int Port { get; private set; } = DefaultPort;
 
     public string Database { get; private set; } = string.Empty;

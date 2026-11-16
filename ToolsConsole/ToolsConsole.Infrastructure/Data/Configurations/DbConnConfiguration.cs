@@ -16,6 +16,7 @@ public sealed class DbConnConfiguration : IEntityTypeConfiguration<DbConn>
         builder.Property(c => c.ConnName).HasColumnName("conn_name").HasMaxLength(100).IsRequired();
         builder.Property(c => c.DbType).HasColumnName("db_type").HasMaxLength(20).IsRequired().HasDefaultValue("PostgreSQL");
         builder.Property(c => c.Host).HasColumnName("host").HasMaxLength(255).IsRequired();
+        builder.Property(c => c.MongoMode).HasColumnName("mongo_mode").HasMaxLength(20).HasDefaultValue("Standard").IsRequired();
         builder.Property(c => c.Port).HasColumnName("port").HasDefaultValue(DbConn.DefaultPort);
         builder.Property(c => c.Database).HasColumnName("database").HasMaxLength(255).IsRequired().HasDefaultValue(string.Empty);
         builder.Property(c => c.Username).HasColumnName("username").HasMaxLength(255).IsRequired().HasDefaultValue(string.Empty);

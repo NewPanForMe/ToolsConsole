@@ -1,4 +1,5 @@
 using System.Text;
+using System.Data.Common;
 using ToolsConsole.Application.Common;
 
 namespace ToolsConsole.Application.Services;
@@ -16,9 +17,37 @@ public static class ConnectionStringBuilder
         string database,
         string username,
         string password,
-        string? options)
+        string? options, string mongoMode = "Standard")
     {
         var type = (dbType ?? string.Empty).Trim();
+        if (type.Equals("MongoDB", StringComparison.OrdinalIgnoreCase))
+        {
+            if (mongoMode != "Standard" && mongoMode != "SRV") throw ApiException.BadRequest("MongoDB 模式无效");
+            var srv = mongoMode == "SRV";
+            if (host.IndexOfAny(['/', '?', '#', '@', ',', ' ']) >= 0 || (srv && (host.Contains(':') || !host.Contains('.'))))
+                throw ApiException.BadRequest("请填写单个主机，SRV 必须使用不含端口的域名");
+            if (!srv && (port < 1 || port > 65535)) throw ApiException.BadRequest("端口必须为 1–65535");
+            if (username.Length == 0 && password.Length > 0) throw ApiException.BadRequest("填写密码时必须填写用户名");
+            var auth = username.Length == 0 ? "" : $"{Uri.EscapeDataString(username)}:{Uri.EscapeDataString(password)}@";
+            var endpoint = srv ? host : $"{(host.Contains(':') && !host.StartsWith('[') ? $"[{host}]" : host)}:{port}";
+            var query = (options ?? "").Trim().TrimStart('?');
+            if (query.Contains(';')) throw ApiException.BadRequest("MongoDB 参数使用 & 分隔");
+            return $"mongodb{(srv ? "+srv" : "")}://{auth}{endpoint}/{Uri.EscapeDataString(database)}{(query.Length > 0 ? "?" + query : "")}";
+        }
+        if (type.Equals("SqlServer", StringComparison.OrdinalIgnoreCase) || type.Equals("MSSQL", StringComparison.OrdinalIgnoreCase) || type.Equals("MySql", StringComparison.OrdinalIgnoreCase))
+        {
+            if (port < 1 || port > 65535) throw ApiException.BadRequest("端口必须为 1–65535");
+            var builder = new DbConnectionStringBuilder();
+            try { builder.ConnectionString = options ?? ""; }
+            catch (ArgumentException) { throw ApiException.BadRequest("附加参数格式应为 key=value;key=value"); }
+            var mysql = type.Equals("MySql", StringComparison.OrdinalIgnoreCase);
+            builder["Server"] = mysql ? host : $"{host},{port}";
+            if (mysql) builder["Port"] = port;
+            builder["Database"] = database;
+            builder["User ID"] = username;
+            builder["Password"] = password;
+            return builder.ConnectionString;
+        }
         return type.ToLowerInvariant() switch
         {
             "postgresql" or "pgsql" or "postgres" => BuildPostgreSql(host, port, database, username, password, options),
