@@ -139,6 +139,7 @@ export interface SiteTechStackItem {
 
 /** 站点项目经历配置项 */
 export interface SiteProjectItem {
+  sortOrder?: number;
   id: number;
   name: string;
   role: string;

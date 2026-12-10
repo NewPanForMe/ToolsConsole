@@ -4,14 +4,41 @@ import TechStack from './components/TechStack.vue'
 import ProjectExperience from './components/ProjectExperience.vue'
 import siteConfigJson from './config/siteConfig.json'
 import { getSiteConfigApi } from './api/siteConfig'
-import type { ProjectItem, SiteConfig, SystemLink, TechStackItem } from './types/site-config'
+import { loadResumeData } from './utils/resume-data'
+import type { ProjectItem, ResumeProfile, SiteConfig, SystemLink, TechStackItem } from './types/site-config'
 
 const siteConfig = siteConfigJson as SiteConfig
 const { personal, stats, socialLinks, contact, navLinks, pageTitle, skillsTitle, skillsSubtitle, projectsTitle, projectsSubtitle, contactTitle, footerText } = siteConfig
 const techStack = ref<TechStackItem[]>(siteConfig.techStack)
 const projects = ref<ProjectItem[]>(siteConfig.projects)
 const systemLinks = ref<SystemLink[]>([])
+const avatarUrl = ref('')
+const avatarFailed = ref(false)
 const systemMenu = ref<HTMLDetailsElement | null>(null)
+const resumeProfile = ref<ResumeProfile>({
+  name: personal.name, title: personal.title, email: contact.email,
+  phone: '', location: contact.location, summary: personal.bio,
+})
+const configLoading = ref(true)
+const exporting = ref(false)
+const exportError = ref('')
+async function downloadResume() {
+  if (exporting.value || configLoading.value) return
+  exporting.value = true
+  exportError.value = ''
+  try {
+    const data = await loadResumeData(getSiteConfigApi, {
+      name: personal.name, title: personal.title, email: contact.email,
+      phone: '', location: contact.location, summary: personal.bio,
+    })
+    const { exportResume } = await import('./utils/exportResume')
+    await exportResume(data.profile, data.skills, data.projects)
+  } catch (error) {
+    exportError.value = error instanceof Error ? error.message : '简历导出失败，请稍后重试'
+  } finally {
+    exporting.value = false
+  }
+}
 
 const closeSystemMenu = () => {
   if (systemMenu.value) {
@@ -22,6 +49,16 @@ const closeSystemMenu = () => {
 onMounted(async () => {
   try {
     const remoteConfig = await getSiteConfigApi()
+    if (remoteConfig.resumeProfile) {
+      for (const key of Object.keys(resumeProfile.value) as (keyof ResumeProfile)[]) {
+        const value = remoteConfig.resumeProfile[key]
+        if (typeof value === 'string') resumeProfile.value[key] = value
+      }
+    }
+    if (remoteConfig.avatarUrl) {
+      const apiBase = import.meta.env.VITE_API_BASE_URL || '/ToolsConsole'
+      avatarUrl.value = new URL(remoteConfig.avatarUrl, new URL(apiBase, window.location.origin)).href
+    }
     if (remoteConfig.techStack?.length) {
       techStack.value = remoteConfig.techStack
     }
@@ -33,6 +70,8 @@ onMounted(async () => {
     }
   } catch (error) {
     console.warn((error as Error).message || '站点配置加载失败，使用本地配置')
+  } finally {
+    configLoading.value = false
   }
 })
 </script>
@@ -43,6 +82,8 @@ onMounted(async () => {
     <nav class="navbar">
       <div class="nav-brand">{{ pageTitle }}</div>
       <div class="nav-actions">
+        <button type="button" class="resume-export-button" :disabled="exporting || configLoading" @click="downloadResume">{{ exporting ? '正在导出…' : '简历导出' }}</button>
+        <span v-if="exportError" role="alert" class="resume-export-error">{{ exportError }}</span>
         <div class="nav-links">
           <a v-for="link in navLinks" :key="link.href" :href="link.href">{{ link.name }}</a>
         </div>
@@ -71,7 +112,8 @@ onMounted(async () => {
         <div class="about-container">
           <div class="avatar-section">
             <div class="avatar">
-              <div class="avatar-placeholder">{{ personal.avatarText }}</div>
+              <img v-if="avatarUrl && !avatarFailed" :src="avatarUrl" :alt="personal.name + '的头像'" class="avatar-image" @error="avatarFailed = true" />
+              <div v-else class="avatar-placeholder">{{ personal.avatarText }}</div>
             </div>
             <h1 class="name">{{ personal.name }}</h1>
             <p class="title">{{ personal.title }}</p>
@@ -146,6 +188,9 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.resume-export-button { border: 0; background: transparent; color: #23845c; font: inherit; cursor: pointer; white-space: nowrap; padding: 6px; }
+.resume-export-button:disabled { cursor: wait; opacity: 0.5; }
+.resume-export-error { font-size: 12px; color: #b42318; }
 .personal-page {
   height: 100vh;
   width: 100%;
@@ -332,6 +377,12 @@ onMounted(async () => {
   color: white;
   font-size: 1.2rem;
   font-weight: 600;
+}
+
+.avatar-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .name {

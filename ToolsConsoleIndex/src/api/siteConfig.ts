@@ -9,7 +9,10 @@ interface ApiResult<T> {
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/ToolsConsole'
 
 export async function getSiteConfigApi(): Promise<SiteConfigResponse> {
-  const response = await fetch(`${API_BASE_URL}/SiteConfig/Get`)
+  const response = await fetch(`${API_BASE_URL}/SiteConfig/Get`, {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(15000),
+  })
   if (!response.ok) {
     throw new Error(`站点配置加载失败：${response.status}`)
   }

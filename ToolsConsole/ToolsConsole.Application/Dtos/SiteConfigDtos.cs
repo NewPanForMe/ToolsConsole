@@ -7,6 +7,8 @@ public static class SiteConfigDtos
 {
     public sealed class SiteConfigDto
     {
+        public string? AvatarUrl { get; set; }
+        public JsonNode? ResumeProfile { get; set; }
         public JsonNode? TechStack { get; set; }
 
         public JsonNode? Projects { get; set; }

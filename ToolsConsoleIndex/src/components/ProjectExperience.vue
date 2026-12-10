@@ -11,10 +11,13 @@ const props = defineProps<{
 const activeCategory = ref<string>('all')
 
 const filteredProjects = computed(() => {
+  const sorted = [...props.projects].sort((a, b) =>
+    (Number.isFinite(a.sortOrder) ? a.sortOrder! : 0) -
+    (Number.isFinite(b.sortOrder) ? b.sortOrder! : 0))
   if (activeCategory.value === 'all') {
-    return props.projects
+    return sorted
   }
-  return props.projects.filter(project => project.category === activeCategory.value)
+  return sorted.filter(project => project.category === activeCategory.value)
 })
 
 const getCategoryColor = (category: string) => {

@@ -8,12 +8,41 @@
         </div>
         <div class="spacer" />
         <t-button theme="default" :loading="loading" @click="loadAll">刷新</t-button>
-        <t-button theme="primary" :loading="saving" @click="saveActiveItems">保存当前配置</t-button>
+        <t-button v-if="activeTab !== 'avatar'" theme="primary" :loading="saving" @click="saveActiveItems">保存当前配置</t-button>
       </div>
     </t-card>
 
     <t-card :bordered="false" class="list-card">
       <t-tabs v-model="activeTab">
+        <t-tab-panel value="resume" label="简历信息">
+          <t-form :data="resumeProfile" class="resume-form" label-align="right">
+            <t-form-item v-for="field in resumeFields" :key="field.key" :label="field.label">
+              <t-input v-model="resumeProfile[field.key]" :maxlength="200" />
+            </t-form-item>
+            <t-form-item label="个人简介">
+              <t-textarea v-model="resumeProfile.summary" :autosize="{ minRows: 4, maxRows: 12 }" />
+            </t-form-item>
+            <t-form-item label="个人主页">https://tunn.work</t-form-item>
+            <t-form-item>以上信息会公开展示在导出的简历中。修改后请点击「保存当前配置」。</t-form-item>
+          </t-form>
+        </t-tab-panel>
+        <t-tab-panel value="avatar" label="首页头像">
+          <div class="avatar-config">
+            <t-image v-if="avatarUrl" :src="avatarUrl" alt="当前首页头像" fit="cover" class="avatar-preview" />
+            <p v-else>尚未配置头像</p>
+            <t-upload
+              v-model="avatarFiles"
+              theme="file-input"
+              accept="image/jpeg,image/png,image/webp"
+              :max="1"
+              :size-limit="{ size: 2, unit: 'MB' }"
+              :disabled="uploadingAvatar || loading"
+              :request-method="uploadAvatar"
+              :before-upload="validateAvatar"
+              tips="支持 JPG、PNG、WebP，最大 2MB；上传成功后自动保存，建议使用正方形图片。"
+            />
+          </div>
+        </t-tab-panel>
         <t-tab-panel value="techStack" label="技术栈">
           <div class="tab-actions">
             <t-button theme="primary" @click="openCreateTech">新增技术栈</t-button>
@@ -139,6 +168,12 @@
         <t-form-item label="项目名称" required-mark>
           <t-input v-model="projectForm.name" />
         </t-form-item>
+        <t-form-item label="排序">
+          <div>
+            <t-input-number v-model="projectForm.sortOrder" :decimal-places="0" :min="-2147483648" :max="2147483647" />
+            <p class="count-text">数值越小越靠前，默认 0；相同数值保持原顺序。</p>
+          </div>
+        </t-form-item>
         <t-form-item label="角色" required-mark>
           <t-input v-model="projectForm.role" />
         </t-form-item>
@@ -191,18 +226,60 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { MessagePlugin } from 'tdesign-vue-next';
+import type { UploadFile, RequestMethodResponse } from 'tdesign-vue-next';
 import { getByKeyApi, saveByKeyApi } from '@/api/system-config';
+import http from '@/api/http';
 import type { SiteProjectItem, SiteSystemLinkItem, SiteTechStackItem } from '@/types';
 
 const TECH_STACK_KEY = 'SiteConfig:TechStack';
 const PROJECTS_KEY = 'SiteConfig:Projects';
 const SYSTEM_LINKS_KEY = 'SiteConfig:SystemLinks';
 
-type ActiveTab = 'techStack' | 'projects' | 'systemLinks';
+type ActiveTab = 'techStack' | 'projects' | 'systemLinks' | 'avatar' | 'resume';
+const resumeProfile = reactive({ name: '', title: '', email: '', phone: '', location: '', summary: '' });
+const resumeFields: { key: 'name' | 'title' | 'email' | 'phone' | 'location'; label: string }[] = [
+  { key: 'name', label: '姓名' }, { key: 'title', label: '职业方向' },
+  { key: 'email', label: '邮箱' }, { key: 'phone', label: '电话' }, { key: 'location', label: '所在地' },
+];
 
 const activeTab = ref<ActiveTab>('techStack');
 const loading = ref(false);
 const saving = ref(false);
+const avatarUrl = ref('');
+const uploadingAvatar = ref(false);
+const avatarFiles = ref<UploadFile[]>([]);
+
+function validateAvatar(item: UploadFile): boolean {
+  const file = item.raw;
+  if (!file) return false;
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 2 * 1024 * 1024) {
+    MessagePlugin.warning('请选择不超过 2MB 的 JPG、PNG 或 WebP 图片');
+    return false;
+  }
+  return true;
+}
+
+async function uploadAvatar(files: UploadFile | UploadFile[]): Promise<RequestMethodResponse> {
+  const file = (Array.isArray(files) ? files[0] : files)?.raw;
+  if (!file) return { status: 'fail', error: '请选择图片', response: {} };
+  uploadingAvatar.value = true;
+  try {
+    const data = new FormData();
+    data.append('file', file);
+    const response = await http.post('/SiteConfig/UploadAvatar', data, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    avatarUrl.value = response.data.data.url;
+    MessagePlugin.success('头像已上传并保存');
+    return { status: 'success', response: { url: avatarUrl.value } };
+  } catch (error) {
+    const message = (error as Error).message || '头像上传失败';
+    MessagePlugin.error(message);
+    return { status: 'fail', error: message, response: {} };
+  } finally {
+    uploadingAvatar.value = false;
+  }
+}
 const techStack = ref<SiteTechStackItem[]>([]);
 const projects = ref<SiteProjectItem[]>([]);
 const systemLinks = ref<SiteSystemLinkItem[]>([]);
@@ -217,6 +294,7 @@ const techColumns = [
 ];
 
 const projectColumns = [
+  { colKey: 'sortOrder', title: '排序', width: 90, cell: (_h: unknown, { row }: { row: SiteProjectItem }) => row.sortOrder ?? 0 },
   { colKey: 'name', title: '项目名称', width: 180, ellipsis: true },
   { colKey: 'role', title: '角色', width: 140, ellipsis: true },
   { colKey: 'period', title: '周期', width: 150 },
@@ -258,6 +336,20 @@ async function loadJsonConfig<T>(configKey: string): Promise<T[]> {
 async function loadAll() {
   loading.value = true;
   try {
+    try {
+      const item = await getByKeyApi('SiteConfig:ResumeProfile');
+      const profile = JSON.parse(item.configValue);
+      for (const key of Object.keys(resumeProfile) as (keyof typeof resumeProfile)[]) {
+        resumeProfile[key] = typeof profile?.[key] === 'string' ? profile[key] : '';
+      }
+    } catch {
+      // 尚未设置时保留空表单。
+    }
+    try {
+      avatarUrl.value = (await getByKeyApi('SiteConfig:AvatarUrl')).configValue;
+    } catch {
+      // 首次配置时该 Key 尚不存在，保留当前预览。
+    }
     const [loadedTechStack, loadedProjects, loadedSystemLinks] = await Promise.all([
       loadJsonConfig<SiteTechStackItem>(TECH_STACK_KEY),
       loadJsonConfig<SiteProjectItem>(PROJECTS_KEY),
@@ -272,9 +364,16 @@ async function loadAll() {
 }
 
 async function saveActiveItems() {
+  if (activeTab.value === 'avatar') return;
   saving.value = true;
   try {
-    if (activeTab.value === 'techStack') {
+    if (activeTab.value === 'resume') {
+      await saveByKeyApi({
+        configKey: 'SiteConfig:ResumeProfile',
+        configValue: JSON.stringify(resumeProfile),
+        remark: '公开简历个人基础信息',
+      });
+    } else if (activeTab.value === 'techStack') {
       await saveByKeyApi({
         configKey: TECH_STACK_KEY,
         configValue: JSON.stringify(techStack.value, null, 2),
@@ -382,6 +481,7 @@ function removeTech(id: number) {
 const projectDialogVisible = ref(false);
 const editingProjectId = ref<number | null>(null);
 const projectForm = reactive({
+  sortOrder: 0,
   name: '',
   role: '',
   period: '',
@@ -394,6 +494,7 @@ const projectForm = reactive({
 });
 
 const emptyProjectForm = () => ({
+  sortOrder: 0,
   name: '',
   role: '',
   period: '',
@@ -414,6 +515,7 @@ function openCreateProject() {
 function openEditProject(row: SiteProjectItem) {
   editingProjectId.value = row.id;
   Object.assign(projectForm, {
+    sortOrder: row.sortOrder ?? 0,
     name: row.name,
     role: row.role,
     period: row.period,
@@ -432,12 +534,17 @@ function closeProjectDialog() {
 }
 
 function submitProject() {
+  if (!Number.isSafeInteger(projectForm.sortOrder)) {
+    MessagePlugin.warning('排序必须为整数');
+    return;
+  }
   if (!projectForm.name.trim() || !projectForm.role.trim() || !projectForm.period.trim() || !projectForm.description.trim()) {
     MessagePlugin.warning('项目名称、角色、周期和简介不能为空');
     return;
   }
 
   const item: SiteProjectItem = {
+    sortOrder: projectForm.sortOrder,
     id: editingProjectId.value ?? nextId(projects.value),
     name: projectForm.name.trim(),
     role: projectForm.role.trim(),
@@ -531,6 +638,12 @@ onMounted(loadAll);
 </script>
 
 <style scoped>
+.resume-form { max-width: 760px; padding: 24px 0; }
+.avatar-config {
+  padding: 20px 0;
+}
+.avatar-config p { color: #6b7280; font-size: 13px; }
+.avatar-preview { display: block; width: 100px; height: 100px; object-fit: cover; border-radius: 50%; margin-bottom: 12px; }
 .site-config-page {
   display: flex;
   flex-direction: column;

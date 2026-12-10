@@ -59,6 +59,7 @@ export interface TechStackItem {
 }
 
 export interface ProjectItem {
+  sortOrder?: number
   id: number
   name: string
   role: string
@@ -92,7 +93,18 @@ export interface SiteConfig {
 }
 
 export interface SiteConfigResponse {
+  resumeProfile?: ResumeProfile | null
+  avatarUrl?: string | null
   techStack?: TechStackItem[] | null
   projects?: ProjectItem[] | null
   systemLinks?: SystemLink[] | null
+}
+
+export interface ResumeProfile {
+  name: string
+  title: string
+  email: string
+  phone: string
+  location: string
+  summary: string
 }
